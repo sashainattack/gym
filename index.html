@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Дневник тренировок</title>
+
+<!-- PWA / iOS -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0e1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тренировки">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+
+<style>
+  :root {
+    --bg: #0e1116;
+    --bg2: #161b22;
+    --card: #1c2230;
+    --card2: #232b3a;
+    --line: #2a3344;
+    --text: #e6edf3;
+    --muted: #8b97a8;
+    --accent: #38bdf8;
+    --accent2: #0ea5e9;
+    --green: #34d399;
+    --red: #f87171;
+    --radius: 16px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior-y: none; }
+  body { padding-top: var(--safe-top); }
+  button { font-family: inherit; cursor: pointer; }
+  input, select { font-family: inherit; font-size: 16px; }
+
+  /* Layout */
+  .app { max-width: 560px; margin: 0 auto; padding: 0 14px 110px; }
+  header.top { position: sticky; top: var(--safe-top); z-index: 20; background: linear-gradient(180deg, var(--bg) 70%, transparent);
+    padding: 14px 0 8px; }
+  header.top h1 { margin: 0; font-size: 22px; letter-spacing: -0.3px; }
+  header.top .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+  .views > section { display: none; animation: fade .18s ease; }
+  .views > section.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; margin: 12px 0; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .tiny { font-size: 11px; }
+
+  /* Buttons */
+  .btn { border: none; border-radius: 12px; padding: 13px 16px; font-size: 16px; font-weight: 600;
+    background: var(--card2); color: var(--text); border: 1px solid var(--line); }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #04222e; border: none; }
+  .btn.ghost { background: transparent; }
+  .btn.danger { color: var(--red); border-color: #4a2b2f; }
+  .btn.block { width: 100%; }
+  .btn.sm { padding: 8px 12px; font-size: 14px; border-radius: 10px; }
+  .iconbtn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px;
+    background: var(--card2); border: 1px solid var(--line); color: var(--text); font-size: 18px; }
+
+  /* Inputs */
+  .field { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=number], input[type=date], select {
+    background: var(--bg2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 12px; padding: 12px; width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .stepper { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; align-items: center; }
+  .stepper button { font-size: 22px; background: var(--card2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; height: 46px; }
+  .stepper input { text-align: center; }
+
+  /* Bottom nav */
+  nav.tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+    background: rgba(14,17,22,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line); display: flex; padding-bottom: var(--safe-bottom); }
+  nav.tabbar button { flex: 1; background: none; border: none; color: var(--muted); padding: 9px 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; }
+  nav.tabbar button.active { color: var(--accent); }
+  nav.tabbar svg { width: 24px; height: 24px; }
+
+  /* Exercise / sets */
+  .exercise { background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .exercise h3 { margin: 0 0 8px; font-size: 15px; }
+  .setrow { display: grid; grid-template-columns: 26px 1fr 1fr 36px; gap: 8px; align-items: center; margin: 6px 0; }
+  .setrow .idx { color: var(--muted); font-size: 13px; text-align: center; }
+  .setrow input { padding: 10px; text-align: center; }
+  .setrow .del { background: none; border: none; color: var(--red); font-size: 18px; }
+  .pill { display: inline-block; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 10px; font-size: 12px; color: var(--muted); }
+
+  .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
+  .stat .v { font-size: 22px; font-weight: 700; }
+  .stat .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  canvas { width: 100%; display: block; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .empty .big { font-size: 40px; margin-bottom: 8px; }
+
+  /* Rest timer overlay */
+  .timer-bar { position: fixed; left: 0; right: 0; bottom: calc(58px + var(--safe-bottom)); z-index: 25;
+    display: none; padding: 0 14px; }
+  .timer-bar.show { display: block; }
+  .timer-inner { max-width: 560px; margin: 0 auto; background: var(--card); border: 1px solid var(--accent);
+    border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+  .timer-inner .t { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); display: none;
+    align-items: flex-end; }
+  .modal.show { display: flex; }
+  .sheet { background: var(--bg2); border-top-left-radius: 22px; border-top-right-radius: 22px;
+    width: 100%; max-width: 560px; margin: 0 auto; padding: 18px 16px calc(18px + var(--safe-bottom));
+    border: 1px solid var(--line); }
+  .sheet h2 { margin: 0 0 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--card2); border: 1px solid var(--line); color: var(--text); border-radius: 999px;
+    padding: 9px 14px; font-size: 14px; }
+  .hist-day { margin: 12px 0; }
+  .hist-day .date { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+    background: var(--card); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px;
+    z-index: 60; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1 id="viewTitle">Тренировка</h1>
+    <div class="sub" id="viewSub"></div>
+  </header>
+
+  <div class="views">
+    <!-- WORKOUT -->
+    <section id="view-workout" class="active"></section>
+    <!-- HISTORY -->
+    <section id="view-history"></section>
+    <!-- REPORTS -->
+    <section id="view-reports"></section>
+    <!-- MORE -->
+    <section id="view-more"></section>
+  </div>
+</div>
+
+<!-- Rest timer bar -->
+<div class="timer-bar" id="timerBar">
+  <div class="timer-inner">
+    <div class="row" style="gap:8px">
+      <span class="muted small">Отдых</span>
+      <span class="t" id="timerVal">0:00</span>
+    </div>
+    <div class="row" style="gap:8px">
+      <button class="btn sm" onclick="addRest(30)">+30с</button>
+      <button class="btn sm danger" onclick="stopRest()">Стоп</button>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom nav -->
+<nav class="tabbar" id="tabbar">
+  <button data-view="workout" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11M3 8v8M21 8v8M6 6v12M18 6v12" stroke-linecap="round"/></svg>
+    Зал
+  </button>
+  <button data-view="history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18M3 12h18M3 19h12" stroke-linecap="round"/></svg>
+    История
+  </button>
+  <button data-view="reports">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke-linecap="round"/></svg>
+    Отчёты
+  </button>
+  <button data-view="more">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    Ещё
+  </button>
+</nav>
+
+<!-- Exercise picker sheet -->
+<div class="modal" id="exModal">
+  <div class="sheet">
+    <h2>Добавить упражнение</h2>
+    <div class="field">
+      <input type="text" id="exInput" placeholder="Название упражнения" autocomplete="off">
+    </div>
+    <div class="chips" id="exSuggest" style="margin-bottom:14px"></div>
+    <button class="btn primary block" onclick="confirmAddExercise()">Добавить</button>
+    <button class="btn ghost block" style="margin-top:8px" onclick="closeModal('exModal')">Отмена</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ Хранилище ============ */
+const KEY = 'gym_workouts_v1';
+const SKEY = 'gym_settings_v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+const loadSettings = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {restDefault:90}; } catch { return {restDefault:90}; } };
+const saveSettings = (s) => localStorage.setItem(SKEY, JSON.stringify(s));
+
+let workouts = load();          // история завершённых
+let settings = loadSettings();
+let current = null;             // черновик активной тренировки
+
+/* ============ Утилиты ============ */
+const $ = (s, r=document) => r.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const todayISO = () => new Date().toISOString().slice(0,10);
+const fmtDate = (iso) => new Date(iso+'T00:00').toLocaleDateString('ru-RU', {weekday:'short', day:'numeric', month:'long'});
+const tonnage = (w) => w.exercises.reduce((a,e)=> a + e.sets.reduce((s,x)=> s + (+x.weight||0)*(+x.reps||0), 0), 0);
+const totalSets = (w) => w.exercises.reduce((a,e)=> a + e.sets.length, 0);
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
+function escapeHtml(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* список названий упражнений из истории — для подсказок */
+function knownExercises(){
+  const set = new Set();
+  workouts.forEach(w => w.exercises.forEach(e => set.add(e.name)));
+  if (current) current.exercises.forEach(e => set.add(e.name));
+  return [...set];
+}
+
+/* ============ Навигация ============ */
+const titles = { workout:['Тренировка',''], history:['История',''], reports:['Отчёты',''], more:['Ещё','Настройки и данные'] };
+function switchView(name){
+  document.querySelectorAll('.views > section').forEach(s=>s.classList.remove('active'));
+  $('#view-'+name).classList.add('active');
+  document.querySelectorAll('#tabbar button').forEach(b=>b.classList.toggle('active', b.dataset.view===name));
+  $('#viewTitle').textContent = titles[name][0];
+  $('#viewSub').textContent = titles[name][1];
+  if (name==='workout') renderWorkout();
+  if (name==='history') renderHistory();
+  if (name==='reports') renderReports();
+  if (name==='more') renderMore();
+  window.scrollTo(0,0);
+}
+$('#tabbar').addEventListener('click', e=>{ const b=e.target.closest('button'); if(b) switchView(b.dataset.view); });
+
+/* ============ ЭКРАН: Тренировка ============ */
+function renderWorkout(){
+  const root = $('#view-workout');
+  if (!current){
+    const last = workouts[0];
+    root.innerHTML = `
+      <div class="card" style="text-align:center">
+        <div style="font-size:44px">🏋️</div>
+        <h2 style="margin:10px 0 6px">Готов тренироваться?</h2>
+        <p class="muted small" style="margin:0 0 14px">Начни тренировку и записывай подходы прямо во время работы.</p>
+        <button class="btn primary block" onclick="startWorkout()">Начать тренировку</button>
+        ${last ? `<button class="btn ghost block" style="margin-top:8px" onclick="repeatLast()">Повторить прошлую (${escapeHtml(last.exercises.map(e=>e.name).slice(0,2).join(', '))}${last.exercises.length>2?'…':''})</button>`:''}
+      </div>
+      ${last ? statsMiniCard() : ''}`;
+    return;
+  }
+  // активная тренировка
+  let html = `
+    <div class="card">
+      <div class="row between">
+        <div>
+          <div class="small muted">Тренировка идёт</div>
+          <div style="font-size:18px;font-weight:700" id="liveDur">${liveDuration()}</div>
+        </div>
+        <div class="row" style="gap:8px">
+          <span class="pill">${totalSets(current)} подх.</span>
+          <span class="pill">${Math.round(tonnage(current))} кг</span>
+        </div>
+      </div>
+    </div>`;
+
+  current.exercises.forEach((ex, ei)=>{
+    html += `<div class="exercise">
+      <div class="row between">
+        <h3>${escapeHtml(ex.name)}</h3>
+        <button class="del" style="background:none;border:none;color:var(--red);font-size:18px" onclick="removeExercise(${ei})">🗑</button>
+      </div>
+      <div class="setrow"><div class="idx tiny muted">#</div><div class="tiny muted" style="text-align:center">кг</div><div class="tiny muted" style="text-align:center">повт.</div><div></div></div>`;
+    ex.sets.forEach((st, si)=>{
+      html += `<div class="setrow">
+        <div class="idx">${si+1}</div>
+        <input type="number" inputmode="decimal" value="${st.weight}" placeholder="0" onchange="updateSet(${ei},${si},'weight',this.value)">
+        <input type="number" inputmode="numeric" value="${st.reps}" placeholder="0" onchange="updateSet(${ei},${si},'reps',this.value)">
+        <button class="del" onclick="removeSet(${ei},${si})">✕</button>
+      </div>`;
+    });
+    html += `<button class="btn sm block" style="margin-top:8px" onclick="addSet(${ei})">+ Подход</button>
+    </div>`;
+  });
+
+  html += `
+    <button class="btn block" style="margin-top:4px" onclick="openExerciseModal()">+ Упражнение</button>
+    <div class="grid2" style="margin-top:12px">
+      <button class="btn block" onclick="startRest(settings.restDefault)">⏱ Отдых ${settings.restDefault}с</button>
+      <button class="btn block danger" onclick="discardWorkout()">Отменить</button>
+    </div>
+    <button class="btn primary block" style="margin-top:8px" onclick="finishWorkout()">Завершить и сохранить</button>`;
+  root.innerHTML = html;
+}
+
+function statsMiniCard(){
+  const n = workouts.length;
+  const week = workouts.filter(w => daysAgo(w.date) < 7).length;
+  const lastTon = Math.round(tonnage(workouts[0]));
+  return `<div class="grid3">
+    <div class="stat"><div class="v">${n}</div><div class="l">всего трен.</div></div>
+    <div class="stat"><div class="v">${week}</div><div class="l">за 7 дней</div></div>
+    <div class="stat"><div class="v">${lastTon}</div><div class="l">кг прошлая</div></div>
+  </div>`;
+}
+
+function daysAgo(iso){ return (Date.now() - new Date(iso+'T00:00').getTime())/86400000; }
+function liveDuration(){
+  if(!current) return '';
+  const mins = Math.floor((Date.now()-current.started)/60000);
+  return mins<60 ? `${mins} мин` : `${Math.floor(mins/60)} ч ${mins%60} мин`;
+}
+
+function startWorkout(){
+  current = { id: uid(), date: todayISO(), started: Date.now(), exercises: [] };
+  renderWorkout();
+}
+function repeatLast(){
+  const last = workouts[0];
+  current = { id: uid(), date: todayISO(), started: Date.now(),
+    exercises: last.exercises.map(e=>({ name:e.name, sets: e.sets.map(s=>({weight:s.weight, reps:s.reps})) })) };
+  renderWorkout();
+  toast('Шаблон прошлой тренировки загружен');
+}
+function discardWorkout(){
+  if(confirm('Отменить текущую тренировку без сохранения?')){ current=null; renderWorkout(); }
+}
+function finishWorkout(){
+  if(!current || current.exercises.length===0){ toast('Добавь хотя бы одно упражнение'); return; }
+  current.exercises = current.exercises.filter(e=>e.sets.length>0);
+  if(current.exercises.length===0){ toast('Нет ни одного подхода'); return; }
+  current.duration = Math.round((Date.now()-current.started)/60000);
+  workouts.unshift(current);
+  workouts.sort((a,b)=> b.date.localeCompare(a.date) || b.started-a.started);
+  save(workouts);
+  current=null;
+  toast('Тренировка сохранена 💪');
+  switchView('history');
+}
+
+function addSet(ei){
+  const ex = current.exercises[ei];
+  const last = ex.sets[ex.sets.length-1];
+  ex.sets.push(last ? {weight:last.weight, reps:last.reps} : {weight:'', reps:''});
+  renderWorkout();
+  if(ex.sets.length>1) startRest(settings.restDefault); // авто-таймер после подхода
+}
+function removeSet(ei,si){ current.exercises[ei].sets.splice(si,1); renderWorkout(); }
+function updateSet(ei,si,field,val){ current.exercises[ei].sets[si][field]=val; }
+function removeExercise(ei){ current.exercises.splice(ei,1); renderWorkout(); }
+
+/* модалка выбора упражнения */
+function openExerciseModal(){
+  $('#exInput').value='';
+  const sug = knownExercises();
+  $('#exSuggest').innerHTML = sug.length
+    ? sug.map(n=>`<span class="chip" onclick="pickSuggest('${escapeHtml(n).replace(/'/g,"\\'")}')">${escapeHtml(n)}</span>`).join('')
+    : '<span class="muted small">Раньше упражнений не было — введи название.</span>';
+  $('#exModal').classList.add('show');
+  setTimeout(()=>$('#exInput').focus(), 100);
+}
+function pickSuggest(name){ $('#exInput').value=name; confirmAddExercise(); }
+function confirmAddExercise(){
+  const name = $('#exInput').value.trim();
+  if(!name) return;
+  current.exercises.push({ name, sets:[{weight:'', reps:''}] });
+  closeModal('exModal');
+  renderWorkout();
+}
+function closeModal(id){ $('#'+id).classList.remove('show'); }
+
+/* ============ Таймер отдыха ============ */
+let restTimer=null, restEnd=0;
+function startRest(sec){
+  restEnd = Date.now() + sec*1000;
+  $('#timerBar').classList.add('show');
+  tickRest();
+  if(restTimer) clearInterval(restTimer);
+  restTimer = setInterval(tickRest, 250);
+}
+function addRest(sec){ restEnd += sec*1000; tickRest(); }
+function tickRest(){
+  const left = Math.round((restEnd-Date.now())/1000);
+  if(left<=0){ stopRest(); beep(); if(navigator.vibrate) navigator.vibrate([200,100,200]); toast('Отдых окончен!'); return; }
+  const m=Math.floor(left/60), s=left%60;
+  $('#timerVal').textContent = `${m}:${String(s).padStart(2,'0')}`;
+}
+function stopRest(){ if(restTimer) clearInterval(restTimer); restTimer=null; $('#timerBar').classList.remove('show'); }
+let audioCtx=null;
+function beep(){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    [0,250,500].forEach(t=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
+      const st=audioCtx.currentTime+t/1000;
+      g.gain.setValueAtTime(0.001, st); g.gain.exponentialRampToValueAtTime(0.4, st+0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, st+0.18);
+      o.start(st); o.stop(st+0.2);
+    });
+  }catch(e){}
+}
+
+/* ============ ЭКРАН: История ============ */
+function renderHistory(){
+  const root = $('#view-history');
+  if(workouts.length===0){
+    root.innerHTML = `<div class="empty"><div class="big">📭</div>Пока нет сохранённых тренировок.<br>Начни первую во вкладке «Зал».</div>`;
+    return;
+  }
+  let html='';
+  workouts.forEach(w=>{
+    html += `<div class="card hist-day">
+      <div class="row between">
+        <div class="date">${fmtDate(w.date)}</div>
+        <button class="del" style="background:none;border:none;color:var(--red);font-size:16px" onclick="deleteWorkout('${w.id}')">🗑</button>
+      </div>
+      <div class="row" style="gap:8px;margin-bottom:8px">
+        <span class="pill">${w.exercises.length} упр.</span>
+        <span class="pill">${totalSets(w)} подх.</span>
+        <span class="pill">${Math.round(tonnage(w))} кг</span>
+        ${w.duration?`<span class="pill">${w.duration} мин</span>`:''}
+      </div>`;
+    w.exercises.forEach(e=>{
+      const best = e.sets.reduce((m,s)=> Math.max(m, +s.weight||0), 0);
+      html += `<div style="margin:4px 0"><b class="small">${escapeHtml(e.name)}</b>
+        <span class="muted small"> — ${e.sets.map(s=>`${s.weight||0}×${s.reps||0}`).join(', ')}</span></div>`;
+    });
+    html += `</div>`;
+  });
+  root.innerHTML = html;
+}
+function deleteWorkout(id){
+  if(!confirm('Удалить эту тренировку?')) return;
+  workouts = workouts.filter(w=>w.id!==id); save(workouts); renderHistory();
+}
+
+/* ============ ЭКРАН: Отчёты ============ */
+function renderReports(){
+  const root = $('#view-reports');
+  if(workouts.length===0){
+    root.innerHTML = `<div class="empty"><div class="big">📊</div>Отчёты появятся после первых тренировок.</div>`;
+    return;
+  }
+  const now=Date.now();
+  const inDays=(d)=>workouts.filter(w=>daysAgo(w.date)<d);
+  const wk=inDays(7), prevWk=workouts.filter(w=>{const a=daysAgo(w.date); return a>=7&&a<14;});
+  const tonWk=Math.round(wk.reduce((a,w)=>a+tonnage(w),0));
+  const tonPrev=Math.round(prevWk.reduce((a,w)=>a+tonnage(w),0));
+  const diff = tonPrev? Math.round((tonWk-tonPrev)/tonPrev*100) : 0;
+  const allTon = Math.round(workouts.reduce((a,w)=>a+tonnage(w),0));
+
+  root.innerHTML = `
+    <div class="grid3">
+      <div class="stat"><div class="v">${wk.length}</div><div class="l">трен. за неделю</div></div>
+      <div class="stat"><div class="v">${tonWk}</div><div class="l">кг за неделю</div></div>
+      <div class="stat"><div class="v" style="color:${diff>=0?'var(--green)':'var(--red)'}">${diff>=0?'+':''}${diff}%</div><div class="l">к прошлой нед.</div></div>
+    </div>
+    <div class="card">
+      <h2>Тоннаж по неделям</h2>
+      <canvas id="cWeeks" height="170"></canvas>
+    </div>
+    <div class="card">
+      <h2>Прогресс по упражнению</h2>
+      <select id="exSelect" onchange="drawProgress()"></select>
+      <canvas id="cProg" height="170" style="margin-top:10px"></canvas>
+      <div class="muted tiny" style="margin-top:6px">Линия — максимальный рабочий вес за тренировку.</div>
+    </div>
+    <div class="grid2">
+      <div class="stat"><div class="v">${workouts.length}</div><div class="l">всего тренировок</div></div>
+      <div class="stat"><div class="v">${allTon}</div><div class="l">кг суммарно</div></div>
+    </div>`;
+
+  // селектор упражнений
+  const exNames = knownExercises();
+  const sel = $('#exSelect');
+  sel.innerHTML = exNames.map(n=>`<option>${escapeHtml(n)}</option>`).join('');
+  drawWeeks();
+  drawProgress();
+}
+
+function weeklyData(){
+  // последние 8 недель, метка по дате понедельника
+  const buckets=[];
+  for(let i=7;i>=0;i--){
+    const end = new Date(); end.setHours(0,0,0,0); end.setDate(end.getDate()-i*7);
+    const start = new Date(end); start.setDate(start.getDate()-6);
+    const sum = workouts.filter(w=>{const d=new Date(w.date+'T00:00'); return d>=start && d<=end;})
+                        .reduce((a,w)=>a+tonnage(w),0);
+    buckets.push({ label:`${start.getDate()}.${start.getMonth()+1}`, value:Math.round(sum) });
+  }
+  return buckets;
+}
+
+function setupCanvas(cv){
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.clientWidth, h = cv.height;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr,dpr);
+  return {ctx, w, h};
+}
+
+function drawWeeks(){
+  const cv=$('#cWeeks'); if(!cv) return;
+  const {ctx,w,h}=setupCanvas(cv);
+  const data=weeklyData();
+  const max=Math.max(1,...data.map(d=>d.value));
+  const pad={l:8,r:8,t:10,b:22};
+  const bw=(w-pad.l-pad.r)/data.length;
+  ctx.clearRect(0,0,w,h);
+  data.forEach((d,i)=>{
+    const bh=(h-pad.t-pad.b)*(d.value/max);
+    const x=pad.l+i*bw+bw*0.18, bwidth=bw*0.64, y=h-pad.b-bh;
+    const grad=ctx.createLinearGradient(0,y,0,h-pad.b);
+    grad.addColorStop(0,'#38bdf8'); grad.addColorStop(1,'#0ea5e9');
+    ctx.fillStyle=grad;
+    roundRect(ctx,x,y,bwidth,Math.max(bh,2),5); ctx.fill();
+    ctx.fillStyle='#8b97a8'; ctx.font='10px -apple-system,sans-serif'; ctx.textAlign='center';
+    ctx.fillText(d.label, x+bwidth/2, h-8);
+    if(d.value>0){ ctx.fillStyle='#e6edf3'; ctx.font='9px sans-serif'; ctx.fillText(d.value, x+bwidth/2, y-4); }
+  });
+}
+
+function drawProgress(){
+  const cv=$('#cProg'); if(!cv) return;
+  const name=$('#exSelect').value;
+  const {ctx,w,h}=setupCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  // точки: для каждой тренировки, где было упражнение — макс. вес
+  const pts=[];
+  [...workouts].reverse().forEach(wo=>{
+    const ex=wo.exercises.find(e=>e.name===name);
+    if(ex){ const best=ex.sets.reduce((m,s)=>Math.max(m,+s.weight||0),0); if(best>0) pts.push({date:wo.date, v:best}); }
+  });
+  if(pts.length===0){ ctx.fillStyle='#8b97a8'; ctx.font='13px sans-serif'; ctx.textAlign='center'; ctx.fillText('Нет данных по упражнению', w/2, h/2); return; }
+  const pad={l:30,r:10,t:14,b:22};
+  const max=Math.max(...pts.map(p=>p.v)), min=Math.min(...pts.map(p=>p.v));
+  const range=Math.max(1,max-min);
+  const px=(i)=> pad.l + (pts.length===1? (w-pad.l-pad.r)/2 : (w-pad.l-pad.r)*i/(pts.length-1));
+  const py=(v)=> pad.t + (h-pad.t-pad.b)*(1-(v-min)/range);
+  // сетка
+  ctx.strokeStyle='#2a3344'; ctx.lineWidth=1;
+  [0,0.5,1].forEach(f=>{ const y=pad.t+(h-pad.t-pad.b)*f; ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle='#8b97a8'; ctx.font='9px sans-serif'; ctx.textAlign='right'; ctx.fillText(Math.round(max-(max-min)*f), pad.l-4, y+3); });
+  // линия
+  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=2.5; ctx.beginPath();
+  pts.forEach((p,i)=>{ const x=px(i),y=py(p.v); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke();
+  // точки
+  pts.forEach((p,i)=>{ const x=px(i),y=py(p.v); ctx.fillStyle='#38bdf8'; ctx.beginPath(); ctx.arc(x,y,3.5,0,7); ctx.fill();
+    ctx.fillStyle='#e6edf3'; ctx.font='9px sans-serif'; ctx.textAlign='center'; ctx.fillText(p.v, x, y-7); });
+}
+
+function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+/* ============ ЭКРАН: Ещё ============ */
+function renderMore(){
+  const root=$('#view-more');
+  root.innerHTML=`
+    <div class="card">
+      <h2>Таймер отдыха</h2>
+      <div class="field">
+        <label>Длительность по умолчанию (сек)</label>
+        <div class="stepper">
+          <button onclick="changeRest(-15)">−</button>
+          <input type="number" id="restDef" value="${settings.restDefault}" readonly>
+          <button onclick="changeRest(15)">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Данные</h2>
+      <p class="muted small" style="margin-top:0">Данные хранятся только на этом устройстве. Делай бэкап, чтобы не потерять историю.</p>
+      <button class="btn block" onclick="exportData()">⬇ Экспорт в файл (JSON)</button>
+      <label class="btn block" style="margin-top:8px;text-align:center;display:block">⬆ Импорт из файла
+        <input type="file" accept="application/json" style="display:none" onchange="importData(this)">
+      </label>
+      <button class="btn block danger" style="margin-top:8px" onclick="clearData()">Удалить все данные</button>
+    </div>
+    <div class="card">
+      <h2>Как установить на iPhone</h2>
+      <ol class="small muted" style="margin:0;padding-left:18px;line-height:1.6">
+        <li>Открой эту страницу в <b>Safari</b>.</li>
+        <li>Нажми кнопку «Поделиться» (квадрат со стрелкой).</li>
+        <li>Выбери «На экран «Домой»».</li>
+        <li>Готово — приложение запускается на весь экран и работает офлайн.</li>
+      </ol>
+    </div>
+    <div class="muted tiny" style="text-align:center;padding:10px">Дневник тренировок · PWA · v1</div>`;
+}
+function changeRest(d){ settings.restDefault=Math.max(15, settings.restDefault+d); saveSettings(settings); $('#restDef').value=settings.restDefault; }
+function exportData(){
+  const blob=new Blob([JSON.stringify({workouts,settings,exported:new Date().toISOString()},null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`тренировки-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href);
+}
+function importData(input){
+  const file=input.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{
+    const d=JSON.parse(r.result);
+    if(!Array.isArray(d.workouts)) throw 0;
+    if(confirm(`Импортировать ${d.workouts.length} тренировок? Текущие данные будут заменены.`)){
+      workouts=d.workouts; if(d.settings) settings=d.settings;
+      save(workouts); saveSettings(settings); toast('Импортировано'); renderMore();
+    }
+  }catch(e){ toast('Не удалось прочитать файл'); } };
+  r.readAsText(file);
+}
+function clearData(){
+  if(confirm('Удалить ВСЮ историю тренировок? Это необратимо.')){
+    workouts=[]; save(workouts); current=null; toast('Данные удалены'); switchView('workout');
+  }
+}
+
+/* закрытие модалки по клику на фон */
+document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m) m.classList.remove('show'); }));
+
+/* обновление таймера длительности раз в минуту */
+setInterval(()=>{ if(current && $('#liveDur')) $('#liveDur').textContent=liveDuration(); }, 30000);
+
+/* пересчёт графиков при повороте/ресайзе */
+window.addEventListener('resize',()=>{ if($('#view-reports').classList.contains('active')){ drawWeeks(); drawProgress(); } });
+
+/* регистрация service worker */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+
+renderWorkout();
+</script>
+</body>
+</html>
