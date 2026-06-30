@@ -255,7 +255,7 @@ let settings = loadSettings();
 let current = null;             // черновик активной тренировки
 
 /* ============ Встроенная база упражнений ============ */
-const MUSCLE_GROUPS = ['Грудь','Спина','Ноги','Плечи','Бицепс','Трицепс','Пресс'];
+const MUSCLE_GROUPS = ['Грудь','Спина','Ноги','Ягодицы','Плечи','Бицепс','Трицепс','Пресс'];
 const EXERCISES = [
   // Грудь
   {n:'Жим штанги лёжа', g:'Грудь', m:'Грудные, трицепс, передние дельты', d:'Лёжа на горизонтальной скамье опусти штангу к середине груди, локти под ~45°, выжми вверх не «выщёлкивая» локти.'},
@@ -305,23 +305,46 @@ const EXERCISES = [
   {n:'Планка', g:'Пресс', m:'Кор', d:'Тело прямой линией, таз не провисает, держи статику заданное время (записывай секунды как «повторы»).'},
   {n:'Скручивания на блоке', g:'Пресс', m:'Прямая мышца живота', d:'Стоя на коленях, скручивайся вниз округляя спину за счёт пресса.'},
   {n:'Велосипед', g:'Пресс', m:'Косые, прямая живота', d:'Поочерёдно тяни локоть к противоположному колену, лопатки оторваны от пола.'},
+  // Персональные добавления
+  {n:'Жим гантелей на наклонной 30°', g:'Грудь', m:'Верх грудных', d:'Скамья ~30°, опускай гантели к верху груди, своди вверх по дуге без стука.'},
+  {n:'Сведение в тренажёре («бабочка»)', g:'Грудь', m:'Грудные', d:'Держи лёгкий сгиб локтя, сводя руки — пауза и сжатие груди в центре.'},
+  {n:'Жим в Хаммере', g:'Грудь', m:'Грудные, трицепс', d:'Жим в рычажном тренажёре по направляющим, контролируй негатив.'},
+  {n:'Жим Арнольда', g:'Плечи', m:'Дельты (все пучки)', d:'Старт ладонями к себе, по ходу жима разворачивай кисти наружу.'},
+  {n:'Шраги', g:'Плечи', m:'Трапеции', d:'Поднимай плечи к ушам с гантелями/штангой, пауза вверху, без вращения плечами.'},
+  {n:'Подъём гантелей с супинацией', g:'Бицепс', m:'Бицепс', d:'Старт нейтральным хватом, по ходу подъёма разворачивай кисть вверх (супинация).'},
+  {n:'Сгибание на блоке (бицепс)', g:'Бицепс', m:'Бицепс', d:'Тяга нижнего блока на бицепс, локти прижаты, постоянное напряжение.'},
+  {n:'Ягодичный мост', g:'Ягодицы', m:'Ягодицы, бицепс бедра', d:'Лопатки на скамье, штанга/вес на тазе, поднимай таз до прямой, сжимая ягодицы вверху.'},
+  {n:'Отведение ног в тренажёре', g:'Ягодицы', m:'Средняя ягодичная', d:'Разводи бёдра в стороны против сопротивления, корпус слегка наклонён вперёд.'},
+  {n:'Болгарский присед', g:'Ягодицы', m:'Ягодицы, квадрицепс', d:'Задняя нога на возвышении, опускайся на передней ноге, колено по направлению носка.'},
+  {n:'Румынская тяга на одной ноге', g:'Ягодицы', m:'Ягодицы, бицепс бедра', d:'На одной ноге наклоняйся вперёд с гантелей, вторая нога назад в линию, спина прямая.'},
+  {n:'Присед с весом (гоблет)', g:'Ноги', m:'Квадрицепс, ягодицы', d:'Гантель/гиря у груди, присед до параллели, спина прямая, без округления поясницы.'},
 ];
 const EX_BY_NAME = Object.fromEntries(EXERCISES.map(e=>[e.n, e]));
 
 /* ============ Готовые программы ============ */
 const PROGRAMS = [
-  {name:'Full body (новичок)', desc:'Всё тело за тренировку, 2–3 раза в неделю',
-   ex:['Приседания со штангой','Жим штанги лёжа','Тяга верхнего блока','Жим гантелей сидя','Подъём штанги на бицепс','Скручивания']},
-  {name:'Push — жимовая', desc:'Грудь, плечи, трицепс',
+  // Мои программы
+  {name:'Грудь', tag:'Мои', desc:'Жимы и сведения',
+   ex:['Жим гантелей лёжа','Жим гантелей на наклонной 30°','Сведение в тренажёре («бабочка»)','Жим в Хаммере']},
+  {name:'Спина', tag:'Мои', desc:'Тяги блоков',
+   ex:['Тяга верхнего блока','Горизонтальная тяга блока']},
+  {name:'Плечи', tag:'Мои', desc:'Дельты и трапеции',
+   ex:['Жим Арнольда','Махи гантелями в стороны','Шраги']},
+  {name:'Бицепс', tag:'Мои', desc:'Молотки, супинация, блок',
+   ex:['Молотковые сгибания','Подъём гантелей с супинацией','Сгибание на блоке (бицепс)','Подъём гантелей на бицепс']},
+  {name:'Ноги (без приседа)', tag:'Мои', desc:'Без осевой нагрузки на позвоночник',
+   ex:['Жим ногами','Румынская тяга','Разгибание ног в тренажёре','Сгибание ног в тренажёре','Выпады с гантелями','Подъёмы на носки']},
+  {name:'Ягодицы (жена)', tag:'Мои', desc:'Акцент на ягодицы',
+   ex:['Румынская тяга','Ягодичный мост','Отведение ног в тренажёре','Болгарский присед','Румынская тяга на одной ноге','Присед с весом (гоблет)']},
+  // Базовые шаблоны
+  {name:'Full body (новичок)', tag:'Базовые', desc:'Всё тело за тренировку, 2–3 раза в неделю',
+   ex:['Жим ногами','Жим штанги лёжа','Тяга верхнего блока','Жим гантелей сидя','Подъём штанги на бицепс','Скручивания']},
+  {name:'Push — жимовая', tag:'Базовые', desc:'Грудь, плечи, трицепс',
    ex:['Жим штанги лёжа','Жим лёжа на наклонной','Жим гантелей сидя','Махи гантелями в стороны','Разгибание на блоке','Французский жим']},
-  {name:'Pull — тяговая', desc:'Спина и бицепс',
+  {name:'Pull — тяговая', tag:'Базовые', desc:'Спина и бицепс',
    ex:['Подтягивания','Тяга штанги в наклоне','Тяга верхнего блока','Горизонтальная тяга блока','Подъём штанги на бицепс','Молотковые сгибания']},
-  {name:'Legs — ноги', desc:'Квадрицепс, бицепс бедра, икры',
-   ex:['Приседания со штангой','Румынская тяга','Жим ногами','Сгибание ног в тренажёре','Подъёмы на носки','Подъём ног в висе']},
-  {name:'Верх тела', desc:'Грудь, спина, плечи, руки',
+  {name:'Верх тела', tag:'Базовые', desc:'Грудь, спина, плечи, руки',
    ex:['Жим штанги лёжа','Тяга штанги в наклоне','Жим гантелей сидя','Тяга верхнего блока','Подъём штанги на бицепс','Разгибание на блоке']},
-  {name:'Низ тела', desc:'Ноги и пресс',
-   ex:['Приседания со штангой','Румынская тяга','Выпады с гантелями','Разгибание ног в тренажёре','Подъёмы на носки','Скручивания']},
 ];
 
 /* ============ Утилиты ============ */
@@ -333,6 +356,7 @@ const tonnage = (w) => w.exercises.reduce((a,e)=> a + e.sets.reduce((s,x)=> s + 
 const totalSets = (w) => w.exercises.reduce((a,e)=> a + e.sets.length, 0);
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
 function escapeHtml(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function U(){ return settings.unit || 'кг'; } // единица веса (только подпись, без пересчёта)
 
 /* список названий упражнений из истории — для подсказок */
 function knownExercises(){
@@ -385,7 +409,7 @@ function renderWorkout(){
         </div>
         <div class="row" style="gap:8px">
           <span class="pill">${totalSets(current)} подх.</span>
-          <span class="pill">${Math.round(tonnage(current))} кг</span>
+          <span class="pill">${Math.round(tonnage(current))} ${U()}</span>
         </div>
       </div>
     </div>`;
@@ -400,7 +424,7 @@ function renderWorkout(){
         </div>
         <button class="del" style="background:none;border:none;color:var(--red);font-size:18px" onclick="removeExercise(${ei})">🗑</button>
       </div>
-      <div class="setrow"><div class="idx tiny muted">#</div><div class="tiny muted" style="text-align:center">кг</div><div class="tiny muted" style="text-align:center">повт.</div><div></div></div>`;
+      <div class="setrow"><div class="idx tiny muted">#</div><div class="tiny muted" style="text-align:center">${U()}</div><div class="tiny muted" style="text-align:center">повт.</div><div></div></div>`;
     ex.sets.forEach((st, si)=>{
       html += `<div class="setrow">
         <div class="idx">${si+1}</div>
@@ -430,7 +454,7 @@ function statsMiniCard(){
   return `<div class="grid3">
     <div class="stat"><div class="v">${n}</div><div class="l">всего трен.</div></div>
     <div class="stat"><div class="v">${week}</div><div class="l">за 7 дней</div></div>
-    <div class="stat"><div class="v">${lastTon}</div><div class="l">кг прошлая</div></div>
+    <div class="stat"><div class="v">${lastTon}</div><div class="l">${U()} прошлая</div></div>
   </div>`;
 }
 
@@ -537,13 +561,21 @@ function showInfo(name){
 
 /* готовые программы */
 function openProgramModal(){
-  $('#progList').innerHTML = PROGRAMS.map((p,i)=>`
-    <div class="prog">
-      <h3>${escapeHtml(p.name)}</h3>
-      <div class="muted small">${escapeHtml(p.desc)}</div>
-      <div class="muted tiny" style="margin:8px 0">${p.ex.map(escapeHtml).join(' · ')}</div>
-      <button class="btn primary block sm" onclick="startProgram(${i})">Начать (${p.ex.length} упр.)</button>
-    </div>`).join('');
+  const tags=['Мои','Базовые'];
+  let html='';
+  tags.forEach(tag=>{
+    const group=PROGRAMS.map((p,i)=>({p,i})).filter(x=>(x.p.tag||'Базовые')===tag);
+    if(!group.length) return;
+    html+=`<div class="muted small" style="margin:6px 2px 2px;font-weight:600">${tag}</div>`;
+    html+=group.map(({p,i})=>`
+      <div class="prog">
+        <h3>${escapeHtml(p.name)}</h3>
+        <div class="muted small">${escapeHtml(p.desc)}</div>
+        <div class="muted tiny" style="margin:8px 0">${p.ex.map(escapeHtml).join(' · ')}</div>
+        <button class="btn primary block sm" onclick="startProgram(${i})">Начать (${p.ex.length} упр.)</button>
+      </div>`).join('');
+  });
+  $('#progList').innerHTML=html;
   $('#progModal').classList.add('show');
 }
 function startProgram(i){
@@ -604,7 +636,7 @@ function renderHistory(){
       <div class="row" style="gap:8px;margin-bottom:8px">
         <span class="pill">${w.exercises.length} упр.</span>
         <span class="pill">${totalSets(w)} подх.</span>
-        <span class="pill">${Math.round(tonnage(w))} кг</span>
+        <span class="pill">${Math.round(tonnage(w))} ${U()}</span>
         ${w.duration?`<span class="pill">${w.duration} мин</span>`:''}
       </div>`;
     w.exercises.forEach(e=>{
@@ -639,7 +671,7 @@ function renderReports(){
   root.innerHTML = `
     <div class="grid3">
       <div class="stat"><div class="v">${wk.length}</div><div class="l">трен. за неделю</div></div>
-      <div class="stat"><div class="v">${tonWk}</div><div class="l">кг за неделю</div></div>
+      <div class="stat"><div class="v">${tonWk}</div><div class="l">${U()} за неделю</div></div>
       <div class="stat"><div class="v" style="color:${diff>=0?'var(--green)':'var(--red)'}">${diff>=0?'+':''}${diff}%</div><div class="l">к прошлой нед.</div></div>
     </div>
     <div class="card">
@@ -654,7 +686,7 @@ function renderReports(){
     </div>
     <div class="grid2">
       <div class="stat"><div class="v">${workouts.length}</div><div class="l">всего тренировок</div></div>
-      <div class="stat"><div class="v">${allTon}</div><div class="l">кг суммарно</div></div>
+      <div class="stat"><div class="v">${allTon}</div><div class="l">${U()} суммарно</div></div>
     </div>`;
 
   // селектор упражнений
@@ -743,9 +775,16 @@ function renderMore(){
   const root=$('#view-more');
   root.innerHTML=`
     <div class="card">
-      <h2>Таймер отдыха</h2>
+      <h2>Настройки</h2>
       <div class="field">
-        <label>Длительность по умолчанию (сек)</label>
+        <label>Единицы веса</label>
+        <select id="unitSel" onchange="changeUnit(this.value)">
+          <option value="кг" ${U()==='кг'?'selected':''}>кг</option>
+          <option value="lb" ${U()==='lb'?'selected':''}>lb (фунты)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Таймер отдыха по умолчанию (сек)</label>
         <div class="stepper">
           <button onclick="changeRest(-15)">−</button>
           <input type="number" id="restDef" value="${settings.restDefault}" readonly>
@@ -774,6 +813,7 @@ function renderMore(){
     <div class="muted tiny" style="text-align:center;padding:10px">Дневник тренировок · PWA · v1</div>`;
 }
 function changeRest(d){ settings.restDefault=Math.max(15, settings.restDefault+d); saveSettings(settings); $('#restDef').value=settings.restDefault; }
+function changeUnit(u){ settings.unit=u; saveSettings(settings); toast('Единицы: '+u); }
 function exportData(){
   const blob=new Blob([JSON.stringify({workouts,settings,exported:new Date().toISOString()},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
