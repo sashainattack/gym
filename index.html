@@ -102,6 +102,15 @@
   .setrow .del { background: none; border: none; color: var(--red); font-size: 18px; }
   .pill { display: inline-block; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px;
     padding: 4px 10px; font-size: 12px; color: var(--muted); }
+  .exitem { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin: 6px 0; background: var(--card); }
+  .exitem:active { background: var(--card2); }
+  .exitem .n { font-weight: 600; font-size: 15px; }
+  .exitem .meta { font-size: 12px; color: var(--accent); margin-top: 1px; }
+  .exitem .desc { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .infobtn { background: none; border: none; color: var(--accent); font-size: 16px; width: 26px; height: 26px;
+    border-radius: 50%; line-height: 1; }
+  .prog { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0; }
+  .prog h3 { margin: 0 0 4px; font-size: 16px; }
 
   .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
   .stat .v { font-size: 22px; font-weight: 700; }
@@ -195,14 +204,38 @@
 
 <!-- Exercise picker sheet -->
 <div class="modal" id="exModal">
-  <div class="sheet">
-    <h2>Добавить упражнение</h2>
-    <div class="field">
-      <input type="text" id="exInput" placeholder="Название упражнения" autocomplete="off">
+  <div class="sheet" style="max-height:86vh;display:flex;flex-direction:column">
+    <div class="row between" style="margin-bottom:12px">
+      <h2 style="margin:0">Упражнение</h2>
+      <button class="iconbtn" onclick="closeModal('exModal')">✕</button>
     </div>
-    <div class="chips" id="exSuggest" style="margin-bottom:14px"></div>
-    <button class="btn primary block" onclick="confirmAddExercise()">Добавить</button>
-    <button class="btn ghost block" style="margin-top:8px" onclick="closeModal('exModal')">Отмена</button>
+    <input type="text" id="exInput" placeholder="Поиск или своё название…" autocomplete="off" oninput="renderExList()">
+    <div class="chips" id="grpChips" style="margin:10px 0 4px"></div>
+    <div id="exList" style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:120px"></div>
+    <button class="btn primary block" id="customAddBtn" style="margin-top:10px;display:none" onclick="addCustomExercise()"></button>
+  </div>
+</div>
+
+<!-- Programs sheet -->
+<div class="modal" id="progModal">
+  <div class="sheet" style="max-height:86vh;display:flex;flex-direction:column">
+    <div class="row between" style="margin-bottom:12px">
+      <h2 style="margin:0">Готовые программы</h2>
+      <button class="iconbtn" onclick="closeModal('progModal')">✕</button>
+    </div>
+    <div id="progList" style="overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+  </div>
+</div>
+
+<!-- Exercise info sheet -->
+<div class="modal" id="infoModal">
+  <div class="sheet">
+    <div class="row between" style="margin-bottom:8px">
+      <h2 style="margin:0" id="infoTitle"></h2>
+      <button class="iconbtn" onclick="closeModal('infoModal')">✕</button>
+    </div>
+    <div class="pill" id="infoMuscle" style="margin-bottom:12px"></div>
+    <p id="infoDesc" style="margin:0;line-height:1.5"></p>
   </div>
 </div>
 
@@ -220,6 +253,76 @@ const saveSettings = (s) => localStorage.setItem(SKEY, JSON.stringify(s));
 let workouts = load();          // история завершённых
 let settings = loadSettings();
 let current = null;             // черновик активной тренировки
+
+/* ============ Встроенная база упражнений ============ */
+const MUSCLE_GROUPS = ['Грудь','Спина','Ноги','Плечи','Бицепс','Трицепс','Пресс'];
+const EXERCISES = [
+  // Грудь
+  {n:'Жим штанги лёжа', g:'Грудь', m:'Грудные, трицепс, передние дельты', d:'Лёжа на горизонтальной скамье опусти штангу к середине груди, локти под ~45°, выжми вверх не «выщёлкивая» локти.'},
+  {n:'Жим гантелей лёжа', g:'Грудь', m:'Грудные, трицепс', d:'Опускай гантели чуть шире груди, в нижней точке лёгкое растяжение, сводя вверх — не стукай гантели.'},
+  {n:'Жим лёжа на наклонной', g:'Грудь', m:'Верх грудных, передние дельты', d:'Наклон скамьи 30–45°, штангу/гантели опускай к верху груди. Акцент на верхнюю часть груди.'},
+  {n:'Разведение гантелей лёжа', g:'Грудь', m:'Грудные', d:'Слегка согни локти и держи угол фиксированным, разводи по дуге до растяжения, своди за счёт груди.'},
+  {n:'Сведение в кроссовере', g:'Грудь', m:'Грудные', d:'Тяни рукояти по дуге к центру, в конце сожми грудные на секунду. Корпус слегка наклонён вперёд.'},
+  {n:'Отжимания на брусьях', g:'Грудь', m:'Низ грудных, трицепс', d:'Наклон корпуса вперёд акцентирует грудь, опускайся до угла ~90° в локте.'},
+  {n:'Отжимания от пола', g:'Грудь', m:'Грудные, трицепс, кор', d:'Тело прямой линией, локти под ~45°, опускайся до груди у пола.'},
+  // Спина
+  {n:'Подтягивания', g:'Спина', m:'Широчайшие, бицепс', d:'Хват чуть шире плеч, тяни себя грудью к перекладине, сводя лопатки, без рывков.'},
+  {n:'Тяга верхнего блока', g:'Спина', m:'Широчайшие, бицепс', d:'Тяни рукоять к верху груди, отводя плечи назад-вниз, корпус слегка отклонён.'},
+  {n:'Тяга штанги в наклоне', g:'Спина', m:'Широчайшие, ромбовидные, низ спины', d:'Наклон ~45°, спина прямая, тяни штангу к низу живота, сводя лопатки.'},
+  {n:'Тяга гантели одной рукой', g:'Спина', m:'Широчайшие', d:'Упор рукой и коленом в скамью, тяни гантель к поясу вдоль тела.'},
+  {n:'Горизонтальная тяга блока', g:'Спина', m:'Середина спины, широчайшие', d:'Сиди прямо, тяни рукоять к животу, сводя лопатки, без раскачки корпусом.'},
+  {n:'Становая тяга', g:'Спина', m:'Низ спины, ягодицы, ноги', d:'Спина прямая, штанга вдоль ног, толчок ногами и разгибание корпуса одновременно.'},
+  {n:'Гиперэкстензия', g:'Спина', m:'Разгибатели спины, ягодицы', d:'Опускайся со скруглением минимальным, поднимай корпус до прямой линии, без переразгибания.'},
+  // Ноги
+  {n:'Приседания со штангой', g:'Ноги', m:'Квадрицепс, ягодицы', d:'Штанга на трапециях, садись до параллели бёдер, колени по направлению носков, спина прямая.'},
+  {n:'Жим ногами', g:'Ноги', m:'Квадрицепс, ягодицы', d:'Стопы на ширине плеч, опускай платформу до ~90° в колене, не отрывая таз.'},
+  {n:'Выпады с гантелями', g:'Ноги', m:'Квадрицепс, ягодицы', d:'Шаг вперёд, опускай заднее колено к полу, толчок передней ногой назад.'},
+  {n:'Разгибание ног в тренажёре', g:'Ноги', m:'Квадрицепс', d:'Разгибай ноги до прямой, пауза вверху, медленно опускай. Изоляция квадрицепса.'},
+  {n:'Сгибание ног в тренажёре', g:'Ноги', m:'Бицепс бедра', d:'Сгибай ноги, приводя пятки к ягодицам, контролируй обратное движение.'},
+  {n:'Румынская тяга', g:'Ноги', m:'Бицепс бедра, ягодицы', d:'Ноги почти прямые, отводи таз назад, штанга вдоль ног до растяжения задней поверхности.'},
+  {n:'Подъёмы на носки', g:'Ноги', m:'Икры', d:'Поднимайся на носки максимально высоко, пауза вверху, медленно опускай пятки ниже уровня.'},
+  // Плечи
+  {n:'Жим штанги стоя', g:'Плечи', m:'Дельты, трицепс', d:'Штанга от верха груди, выжимай вверх по прямой, корпус напряжён, без прогиба поясницы.'},
+  {n:'Жим гантелей сидя', g:'Плечи', m:'Дельты, трицепс', d:'Гантели от уровня ушей выжимай вверх, не сводя их полностью, спина к спинке.'},
+  {n:'Махи гантелями в стороны', g:'Плечи', m:'Средние дельты', d:'Лёгкий сгиб локтя, поднимай гантели до уровня плеч, веди локтями, без рывка.'},
+  {n:'Махи в наклоне', g:'Плечи', m:'Задние дельты', d:'Наклон корпуса, разводи гантели в стороны-назад, сводя лопатки минимально.'},
+  {n:'Подъём штанги перед собой', g:'Плечи', m:'Передние дельты', d:'Поднимай штангу прямыми руками до уровня плеч, без раскачки корпусом.'},
+  {n:'Тяга штанги к подбородку', g:'Плечи', m:'Средние дельты, трапеции', d:'Тяни штангу вдоль тела к подбородку, локти выше кистей.'},
+  // Бицепс
+  {n:'Подъём штанги на бицепс', g:'Бицепс', m:'Бицепс', d:'Локти прижаты к корпусу, поднимай штангу за счёт бицепса, без раскачки.'},
+  {n:'Подъём гантелей на бицепс', g:'Бицепс', m:'Бицепс', d:'Сгибай с супинацией (разворот кисти вверх), локоть на месте.'},
+  {n:'Молотковые сгибания', g:'Бицепс', m:'Бицепс, плечелучевая', d:'Нейтральный хват (ладони друг к другу), сгибай не разворачивая кисть.'},
+  {n:'Сгибания на скамье Скотта', g:'Бицепс', m:'Бицепс', d:'Руки на пюпитре, сгибай не отрывая локти, не разгибай полностью в нижней точке.'},
+  {n:'Концентрированные сгибания', g:'Бицепс', m:'Бицепс (пик)', d:'Локоть в бедро, медленно сгибай, сжимая бицепс в верхней точке.'},
+  // Трицепс
+  {n:'Французский жим', g:'Трицепс', m:'Трицепс', d:'Лёжа опускай штангу/гантель ко лбу, локти неподвижны и направлены вверх.'},
+  {n:'Разгибание на блоке', g:'Трицепс', m:'Трицепс', d:'Локти прижаты, разгибай руки вниз до конца, плавно возвращай.'},
+  {n:'Жим узким хватом', g:'Трицепс', m:'Трицепс, грудь', d:'Хват на ширине плеч, локти ближе к корпусу, акцент на трицепс.'},
+  {n:'Разгибание из-за головы', g:'Трицепс', m:'Трицепс (длинная головка)', d:'Гантель за головой, разгибай руки вверх, локти у головы неподвижны.'},
+  // Пресс
+  {n:'Скручивания', g:'Пресс', m:'Прямая мышца живота', d:'Поднимай лопатки за счёт пресса, поясница прижата, без рывка шеей.'},
+  {n:'Подъём ног в висе', g:'Пресс', m:'Низ пресса', d:'Вис на турнике, поднимай прямые/согнутые ноги, без раскачки.'},
+  {n:'Планка', g:'Пресс', m:'Кор', d:'Тело прямой линией, таз не провисает, держи статику заданное время (записывай секунды как «повторы»).'},
+  {n:'Скручивания на блоке', g:'Пресс', m:'Прямая мышца живота', d:'Стоя на коленях, скручивайся вниз округляя спину за счёт пресса.'},
+  {n:'Велосипед', g:'Пресс', m:'Косые, прямая живота', d:'Поочерёдно тяни локоть к противоположному колену, лопатки оторваны от пола.'},
+];
+const EX_BY_NAME = Object.fromEntries(EXERCISES.map(e=>[e.n, e]));
+
+/* ============ Готовые программы ============ */
+const PROGRAMS = [
+  {name:'Full body (новичок)', desc:'Всё тело за тренировку, 2–3 раза в неделю',
+   ex:['Приседания со штангой','Жим штанги лёжа','Тяга верхнего блока','Жим гантелей сидя','Подъём штанги на бицепс','Скручивания']},
+  {name:'Push — жимовая', desc:'Грудь, плечи, трицепс',
+   ex:['Жим штанги лёжа','Жим лёжа на наклонной','Жим гантелей сидя','Махи гантелями в стороны','Разгибание на блоке','Французский жим']},
+  {name:'Pull — тяговая', desc:'Спина и бицепс',
+   ex:['Подтягивания','Тяга штанги в наклоне','Тяга верхнего блока','Горизонтальная тяга блока','Подъём штанги на бицепс','Молотковые сгибания']},
+  {name:'Legs — ноги', desc:'Квадрицепс, бицепс бедра, икры',
+   ex:['Приседания со штангой','Румынская тяга','Жим ногами','Сгибание ног в тренажёре','Подъёмы на носки','Подъём ног в висе']},
+  {name:'Верх тела', desc:'Грудь, спина, плечи, руки',
+   ex:['Жим штанги лёжа','Тяга штанги в наклоне','Жим гантелей сидя','Тяга верхнего блока','Подъём штанги на бицепс','Разгибание на блоке']},
+  {name:'Низ тела', desc:'Ноги и пресс',
+   ex:['Приседания со штангой','Румынская тяга','Выпады с гантелями','Разгибание ног в тренажёре','Подъёмы на носки','Скручивания']},
+];
 
 /* ============ Утилиты ============ */
 const $ = (s, r=document) => r.querySelector(s);
@@ -266,6 +369,7 @@ function renderWorkout(){
         <h2 style="margin:10px 0 6px">Готов тренироваться?</h2>
         <p class="muted small" style="margin:0 0 14px">Начни тренировку и записывай подходы прямо во время работы.</p>
         <button class="btn primary block" onclick="startWorkout()">Начать тренировку</button>
+        <button class="btn block" style="margin-top:8px" onclick="openProgramModal()">📋 Начать по программе</button>
         ${last ? `<button class="btn ghost block" style="margin-top:8px" onclick="repeatLast()">Повторить прошлую (${escapeHtml(last.exercises.map(e=>e.name).slice(0,2).join(', '))}${last.exercises.length>2?'…':''})</button>`:''}
       </div>
       ${last ? statsMiniCard() : ''}`;
@@ -287,9 +391,13 @@ function renderWorkout(){
     </div>`;
 
   current.exercises.forEach((ex, ei)=>{
+    const hasInfo = !!EX_BY_NAME[ex.name];
     html += `<div class="exercise">
       <div class="row between">
-        <h3>${escapeHtml(ex.name)}</h3>
+        <div class="row" style="gap:6px">
+          <h3 style="margin:0">${escapeHtml(ex.name)}</h3>
+          ${hasInfo?`<button class="infobtn" onclick="showInfo('${escapeHtml(ex.name).replace(/'/g,"\\'")}')">ⓘ</button>`:''}
+        </div>
         <button class="del" style="background:none;border:none;color:var(--red);font-size:18px" onclick="removeExercise(${ei})">🗑</button>
       </div>
       <div class="setrow"><div class="idx tiny muted">#</div><div class="tiny muted" style="text-align:center">кг</div><div class="tiny muted" style="text-align:center">повт.</div><div></div></div>`;
@@ -371,25 +479,81 @@ function removeSet(ei,si){ current.exercises[ei].sets.splice(si,1); renderWorkou
 function updateSet(ei,si,field,val){ current.exercises[ei].sets[si][field]=val; }
 function removeExercise(ei){ current.exercises.splice(ei,1); renderWorkout(); }
 
-/* модалка выбора упражнения */
+/* модалка выбора упражнения с каталогом и поиском */
+let exFilterGroup = 'Все';
 function openExerciseModal(){
   $('#exInput').value='';
-  const sug = knownExercises();
-  $('#exSuggest').innerHTML = sug.length
-    ? sug.map(n=>`<span class="chip" onclick="pickSuggest('${escapeHtml(n).replace(/'/g,"\\'")}')">${escapeHtml(n)}</span>`).join('')
-    : '<span class="muted small">Раньше упражнений не было — введи название.</span>';
+  exFilterGroup='Все';
+  renderGroupChips();
+  renderExList();
   $('#exModal').classList.add('show');
-  setTimeout(()=>$('#exInput').focus(), 100);
 }
-function pickSuggest(name){ $('#exInput').value=name; confirmAddExercise(); }
-function confirmAddExercise(){
-  const name = $('#exInput').value.trim();
-  if(!name) return;
+function renderGroupChips(){
+  const groups=['Все', ...MUSCLE_GROUPS];
+  $('#grpChips').innerHTML = groups.map(g=>
+    `<span class="chip" style="${g===exFilterGroup?'background:var(--accent);color:#04222e;border-color:var(--accent)':''}" onclick="selectGroup('${g}')">${g}</span>`
+  ).join('');
+}
+function selectGroup(g){ exFilterGroup=g; renderGroupChips(); renderExList(); }
+function renderExList(){
+  const q=$('#exInput').value.trim().toLowerCase();
+  // упражнения из истории, которых нет в каталоге
+  const extra = knownExercises().filter(n=>!EX_BY_NAME[n]).map(n=>({n, g:'Моё', m:'', d:''}));
+  let items=[...EXERCISES, ...extra];
+  if(exFilterGroup!=='Все') items=items.filter(e=>e.g===exFilterGroup);
+  if(q) items=items.filter(e=>e.n.toLowerCase().includes(q) || (e.m||'').toLowerCase().includes(q));
+  const list=$('#exList');
+  list.innerHTML = items.length ? items.map(e=>`
+    <div class="exitem" onclick="selectExercise('${escapeHtml(e.n).replace(/'/g,"\\'")}')">
+      <div class="n">${escapeHtml(e.n)}</div>
+      ${e.m?`<div class="meta">${escapeHtml(e.m)}</div>`:''}
+      ${e.d?`<div class="desc">${escapeHtml(e.d)}</div>`:''}
+    </div>`).join('') : `<div class="muted small" style="padding:16px;text-align:center">Ничего не найдено в каталоге.</div>`;
+  // кнопка добавить своё
+  const btn=$('#customAddBtn');
+  const exact = items.some(e=>e.n.toLowerCase()===q);
+  if(q && !exact){ btn.style.display='block'; btn.textContent=`+ Добавить «${$('#exInput').value.trim()}»`; }
+  else btn.style.display='none';
+}
+function selectExercise(name){
   current.exercises.push({ name, sets:[{weight:'', reps:''}] });
   closeModal('exModal');
   renderWorkout();
 }
+function addCustomExercise(){
+  const name=$('#exInput').value.trim();
+  if(name) selectExercise(name);
+}
 function closeModal(id){ $('#'+id).classList.remove('show'); }
+
+/* описание упражнения */
+function showInfo(name){
+  const e=EX_BY_NAME[name]; if(!e) return;
+  $('#infoTitle').textContent=e.n;
+  $('#infoMuscle').textContent=e.m;
+  $('#infoDesc').textContent=e.d;
+  $('#infoModal').classList.add('show');
+}
+
+/* готовые программы */
+function openProgramModal(){
+  $('#progList').innerHTML = PROGRAMS.map((p,i)=>`
+    <div class="prog">
+      <h3>${escapeHtml(p.name)}</h3>
+      <div class="muted small">${escapeHtml(p.desc)}</div>
+      <div class="muted tiny" style="margin:8px 0">${p.ex.map(escapeHtml).join(' · ')}</div>
+      <button class="btn primary block sm" onclick="startProgram(${i})">Начать (${p.ex.length} упр.)</button>
+    </div>`).join('');
+  $('#progModal').classList.add('show');
+}
+function startProgram(i){
+  const p=PROGRAMS[i];
+  current={ id:uid(), date:todayISO(), started:Date.now(),
+    exercises:p.ex.map(n=>({name:n, sets:[{weight:'', reps:''}]})) };
+  closeModal('progModal');
+  renderWorkout();
+  toast(`Программа «${p.name}» загружена`);
+}
 
 /* ============ Таймер отдыха ============ */
 let restTimer=null, restEnd=0;
