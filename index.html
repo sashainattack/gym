@@ -362,6 +362,7 @@ const totalSets = (w) => w.exercises.reduce((a,e)=> a + e.sets.length, 0);
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
 function escapeHtml(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function U(){ return settings.unit || 'кг'; } // единица веса (только подпись, без пересчёта)
+function RG(){ return settings.repGoal || 12; } // целевое число повторов для прогрессии
 
 /* список названий упражнений из истории — для подсказок */
 function knownExercises(){
@@ -392,6 +393,21 @@ function computePRs(){
     if(!cur || wt>cur.w || (wt===cur.w && r>cur.reps)) map[e.name]={w:wt, reps:r, date:w.date};
   })));
   return Object.entries(map).map(([name,v])=>({name,...v})).sort((a,b)=>b.w-a.w);
+}
+/* подсказка прогрессии (двойная прогрессия: сначала повторы, потом вес) */
+function progHint(lp){
+  if(!lp) return '';
+  const prev = lp.sets.map(s=>`${s.weight||0}×${s.reps||0}`).join(', ');
+  let target='';
+  if(lp.max>0){
+    const goal=RG();
+    const atMax=lp.sets.filter(s=>(+s.weight||0)===lp.max);
+    const minReps=atMax.length?Math.min(...atMax.map(s=>+s.reps||0)):0;
+    target = minReps>=goal
+      ? ` · <b style="color:var(--green)">✅ ${goal} повт. добил — +вес до ${+(lp.max+progStep()).toFixed(1)} ${U()}</b>`
+      : ` · цель <b style="color:var(--accent)">${lp.max} ${U()} × ${goal}</b> (было ${minReps})`;
+  }
+  return `<div class="muted tiny" style="margin:2px 0 8px;line-height:1.4">Прошлый раз ${fmtShort(lp.date)}: ${prev}${target}</div>`;
 }
 
 /* ============ Навигация ============ */
@@ -445,7 +461,7 @@ function renderWorkout(){
   current.exercises.forEach((ex, ei)=>{
     const hasInfo = !!EX_BY_NAME[ex.name];
     const lp = lastPerf(ex.name, current.id);
-    const hint = lp ? `<div class="muted tiny" style="margin:2px 0 8px;line-height:1.4">Прошлый раз ${fmtShort(lp.date)}: ${lp.sets.map(s=>`${s.weight||0}×${s.reps||0}`).join(', ')}${lp.max>0?` · цель ≥ <b style="color:var(--accent)">${+(lp.max+progStep()).toFixed(1)} ${U()}</b>`:''}</div>` : '';
+    const hint = progHint(lp);
     html += `<div class="exercise">
       <div class="row between">
         <div class="row" style="gap:6px">
@@ -890,6 +906,15 @@ function renderMore(){
           <button onclick="changeRest(15)">+</button>
         </div>
       </div>
+      <div class="field">
+        <label>Целевые повторы (для прогрессии)</label>
+        <div class="stepper">
+          <button onclick="changeRepGoal(-1)">−</button>
+          <input type="number" id="repGoal" value="${RG()}" readonly>
+          <button onclick="changeRepGoal(1)">+</button>
+        </div>
+        <div class="muted tiny">Добиваешь этот вес до N повторов во всех подходах → приложение предложит добавить вес.</div>
+      </div>
     </div>
     <div class="card">
       <h2>Данные</h2>
@@ -913,6 +938,7 @@ function renderMore(){
 }
 function changeRest(d){ settings.restDefault=Math.max(15, settings.restDefault+d); saveSettings(settings); $('#restDef').value=settings.restDefault; }
 function changeUnit(u){ settings.unit=u; saveSettings(settings); toast('Единицы: '+u); }
+function changeRepGoal(d){ settings.repGoal=Math.min(30, Math.max(3, RG()+d)); saveSettings(settings); $('#repGoal').value=RG(); }
 function exportData(){
   const blob=new Blob([JSON.stringify({workouts,settings,bodyweights,exported:new Date().toISOString()},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
