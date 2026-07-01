@@ -111,6 +111,12 @@
     border-radius: 50%; line-height: 1; }
   .prog { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0; }
   .prog h3 { margin: 0 0 4px; font-size: 16px; }
+  .wu-item { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; font-size: 14px;
+    display: flex; gap: 10px; align-items: flex-start; }
+  .wu-item .box { flex: 0 0 20px; width: 20px; height: 20px; border: 2px solid var(--muted); border-radius: 6px; margin-top: 1px; }
+  .wu-item.done { opacity: .45; }
+  .wu-item.done .box { background: var(--green); border-color: var(--green); }
+  .wu-item.done .txt { text-decoration: line-through; }
 
   .stat { background: var(--card2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: center; }
   .stat .v { font-size: 22px; font-weight: 700; }
@@ -224,6 +230,19 @@
       <button class="iconbtn" onclick="closeModal('progModal')">✕</button>
     </div>
     <div id="progList" style="overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+  </div>
+</div>
+
+<!-- Warm-up checklist sheet -->
+<div class="modal" id="warmupModal">
+  <div class="sheet" style="max-height:86vh;display:flex;flex-direction:column">
+    <div class="row between" style="margin-bottom:6px">
+      <h2 style="margin:0">🔥 Разминка</h2>
+      <button class="iconbtn" onclick="closeModal('warmupModal')">✕</button>
+    </div>
+    <div class="muted small" style="margin-bottom:10px">Отметь по ходу. 5–10 минут перед рабочими подходами.</div>
+    <div id="warmupList" style="overflow-y:auto;-webkit-overflow-scrolling:touch"></div>
+    <button class="btn primary block" style="margin-top:10px" onclick="closeModal('warmupModal')">Готово</button>
   </div>
 </div>
 
@@ -441,6 +460,7 @@ function renderWorkout(){
         <p class="muted small" style="margin:0 0 14px">Начни тренировку и записывай подходы прямо во время работы.</p>
         <button class="btn primary block" onclick="startWorkout()">Начать тренировку</button>
         <button class="btn block" style="margin-top:8px" onclick="openProgramModal()">📋 Начать по программе</button>
+        <button class="btn block" style="margin-top:8px" onclick="openWarmup()">🔥 Разминка перед тренировкой</button>
         ${last ? `<button class="btn ghost block" style="margin-top:8px" onclick="repeatLast()">Повторить прошлую (${escapeHtml(last.exercises.map(e=>e.name).slice(0,2).join(', '))}${last.exercises.length>2?'…':''})</button>`:''}
       </div>
       ${last ? statsMiniCard() : ''}`;
@@ -470,6 +490,7 @@ function renderWorkout(){
         <div class="row" style="gap:6px">
           <h3 style="margin:0">${escapeHtml(ex.name)}</h3>
           ${hasInfo?`<button class="infobtn" onclick="showInfo('${escapeHtml(ex.name).replace(/'/g,"\\'")}')">ⓘ</button>`:''}
+          <button class="infobtn" title="Подводящие подходы" onclick="showWarmup(${ei})">🔥</button>
         </div>
         <button class="del" style="background:none;border:none;color:var(--red);font-size:18px" onclick="removeExercise(${ei})">🗑</button>
       </div>
@@ -635,6 +656,46 @@ function startProgram(i){
   closeModal('progModal');
   renderWorkout();
   toast(`Программа «${p.name}» загружена`);
+}
+
+/* общая разминка перед тренировкой (чек-лист) */
+const WARMUP = [
+  '5 мин лёгкое кардио: дорожка / велотренажёр / эллипс',
+  'Суставная разминка сверху вниз: шея, плечи, локти, запястья',
+  'Спина мягко: наклоны, повороты, «кошка», без резких движений',
+  'Таз, колени, голеностопы: вращения, полуприседы без веса',
+  'Динамическая растяжка мышц дня (махи, выпады на месте)',
+  '1–2 подводящих подхода в первом упражнении (кнопка 🔥)',
+];
+function openWarmup(){
+  $('#warmupList').innerHTML = WARMUP.map(t=>
+    `<div class="wu-item" onclick="this.classList.toggle('done')"><div class="box"></div><div class="txt">${escapeHtml(t)}</div></div>`
+  ).join('');
+  $('#warmupModal').classList.add('show');
+}
+
+/* подводящие (разминочные) подходы к рабочему весу */
+function warmupSets(work){
+  const step = U()==='lb' ? 5 : 2.5;
+  const round = w => Math.max(step, Math.round(w/step)*step);
+  return [
+    {pct:50, w:round(work*0.5), reps:8},
+    {pct:70, w:round(work*0.7), reps:5},
+    {pct:85, w:round(work*0.85), reps:3},
+  ];
+}
+function showWarmup(ei){
+  const ex = current.exercises[ei];
+  let work = Math.max(0, ...ex.sets.map(s=>+s.weight||0));
+  if(!work){ const lp = lastPerf(ex.name, current.id); work = lp ? lp.max : 0; }
+  if(!work){ const v = prompt('Рабочий вес для расчёта разминки, '+U()+':'); work = parseFloat((v||'').replace(',','.')); }
+  if(!work || work<=0){ toast('Сначала укажи рабочий вес'); return; }
+  const ws = warmupSets(work);
+  $('#infoTitle').textContent = 'Разминка: ' + ex.name;
+  $('#infoMuscle').textContent = 'Рабочий вес ' + (+work) + ' ' + U();
+  $('#infoDesc').innerHTML = ws.map((s,i)=>`${i+1}.&nbsp; <b>${s.w} ${U()}</b> × ${s.reps} <span class="muted">(${s.pct}%)</span>`).join('<br>')
+    + '<br><br><span class="muted tiny">Отдых между разминочными короткий (30–60 с). Разминочные не записывай в подходы — они не идут в статистику.</span>';
+  $('#infoModal').classList.add('show');
 }
 
 /* ============ Таймер отдыха ============ */
