@@ -245,13 +245,17 @@
 /* ============ Хранилище ============ */
 const KEY = 'gym_workouts_v1';
 const SKEY = 'gym_settings_v1';
+const BWKEY = 'gym_bodyweight_v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
 const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
 const loadSettings = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {restDefault:90}; } catch { return {restDefault:90}; } };
 const saveSettings = (s) => localStorage.setItem(SKEY, JSON.stringify(s));
+const loadBW = () => { try { return JSON.parse(localStorage.getItem(BWKEY)) || []; } catch { return []; } };
+const saveBW = (d) => localStorage.setItem(BWKEY, JSON.stringify(d));
 
 let workouts = load();          // история завершённых
 let settings = loadSettings();
+let bodyweights = loadBW();      // замеры веса тела [{date, w}]
 let current = null;             // черновик активной тренировки
 
 /* ============ Встроенная база упражнений ============ */
@@ -352,6 +356,7 @@ const $ = (s, r=document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const todayISO = () => new Date().toISOString().slice(0,10);
 const fmtDate = (iso) => new Date(iso+'T00:00').toLocaleDateString('ru-RU', {weekday:'short', day:'numeric', month:'long'});
+const fmtShort = (iso) => { const d=new Date(iso+'T00:00'); return `${d.getDate()}.${d.getMonth()+1}`; };
 const tonnage = (w) => w.exercises.reduce((a,e)=> a + e.sets.reduce((s,x)=> s + (+x.weight||0)*(+x.reps||0), 0), 0);
 const totalSets = (w) => w.exercises.reduce((a,e)=> a + e.sets.length, 0);
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
@@ -364,6 +369,29 @@ function knownExercises(){
   workouts.forEach(w => w.exercises.forEach(e => set.add(e.name)));
   if (current) current.exercises.forEach(e => set.add(e.name));
   return [...set];
+}
+
+/* последнее выполнение упражнения (для прогрессии рабочих весов) */
+function lastPerf(name, excludeId){
+  for(const w of workouts){
+    if(excludeId && w.id===excludeId) continue;
+    const ex = w.exercises.find(e=>e.name===name);
+    if(ex){ const max = ex.sets.reduce((m,s)=>Math.max(m, +s.weight||0), 0); return {date:w.date, sets:ex.sets, max}; }
+  }
+  return null;
+}
+/* шаг прогрессии в текущих единицах */
+function progStep(){ return U()==='lb' ? 5 : 2.5; }
+/* рекорды: лучший подход по каждому упражнению */
+function computePRs(){
+  const map={};
+  workouts.forEach(w=>w.exercises.forEach(e=>e.sets.forEach(s=>{
+    const wt=+s.weight||0, r=+s.reps||0;
+    if(wt<=0) return;
+    const cur=map[e.name];
+    if(!cur || wt>cur.w || (wt===cur.w && r>cur.reps)) map[e.name]={w:wt, reps:r, date:w.date};
+  })));
+  return Object.entries(map).map(([name,v])=>({name,...v})).sort((a,b)=>b.w-a.w);
 }
 
 /* ============ Навигация ============ */
@@ -416,6 +444,8 @@ function renderWorkout(){
 
   current.exercises.forEach((ex, ei)=>{
     const hasInfo = !!EX_BY_NAME[ex.name];
+    const lp = lastPerf(ex.name, current.id);
+    const hint = lp ? `<div class="muted tiny" style="margin:2px 0 8px;line-height:1.4">Прошлый раз ${fmtShort(lp.date)}: ${lp.sets.map(s=>`${s.weight||0}×${s.reps||0}`).join(', ')}${lp.max>0?` · цель ≥ <b style="color:var(--accent)">${+(lp.max+progStep()).toFixed(1)} ${U()}</b>`:''}</div>` : '';
     html += `<div class="exercise">
       <div class="row between">
         <div class="row" style="gap:6px">
@@ -424,6 +454,7 @@ function renderWorkout(){
         </div>
         <button class="del" style="background:none;border:none;color:var(--red);font-size:18px" onclick="removeExercise(${ei})">🗑</button>
       </div>
+      ${hint}
       <div class="setrow"><div class="idx tiny muted">#</div><div class="tiny muted" style="text-align:center">${U()}</div><div class="tiny muted" style="text-align:center">повт.</div><div></div></div>`;
     ex.sets.forEach((st, si)=>{
       html += `<div class="setrow">
@@ -654,21 +685,49 @@ function deleteWorkout(id){
 }
 
 /* ============ ЭКРАН: Отчёты ============ */
+function bodyweightCardHTML(){
+  const last = bodyweights[bodyweights.length-1];
+  const prev = bodyweights[bodyweights.length-2];
+  const first = bodyweights[0];
+  const sign = (x)=> (x>0?'+':'') + (+x.toFixed(1));
+  let summary = 'Записывай вес тела, чтобы видеть динамику (набор/сброс).';
+  if(last){
+    const dPrev = prev ? last.w-prev.w : null;
+    const dAll = (first && bodyweights.length>1) ? last.w-first.w : null;
+    summary = `Текущий: <b>${last.w} ${U()}</b>`
+      + (dPrev!==null?` · с прошлого: <span style="color:${dPrev>=0?'var(--green)':'var(--red)'}">${sign(dPrev)}</span>`:'')
+      + (dAll!==null?` · всего: <span style="color:${dAll>=0?'var(--green)':'var(--red)'}">${sign(dAll)} ${U()}</span>`:'');
+  }
+  return `<div class="card">
+    <h2>Вес тела</h2>
+    <div class="row" style="gap:8px">
+      <input type="number" id="bwInput" inputmode="decimal" placeholder="Сегодня, ${U()}">
+      <button class="btn sm primary" style="white-space:nowrap" onclick="addBodyweight()">Записать</button>
+    </div>
+    <div class="small muted" style="margin-top:8px">${summary}</div>
+    ${bodyweights.length?`<canvas id="cBW" height="150" style="margin-top:10px"></canvas>`:''}
+  </div>`;
+}
+
 function renderReports(){
   const root = $('#view-reports');
+  let html = bodyweightCardHTML();
+
   if(workouts.length===0){
-    root.innerHTML = `<div class="empty"><div class="big">📊</div>Отчёты появятся после первых тренировок.</div>`;
+    html += `<div class="empty" style="padding-top:14px"><div class="big">📊</div>Отчёты по нагрузке появятся после первых тренировок.</div>`;
+    root.innerHTML = html;
+    drawBodyweight();
     return;
   }
-  const now=Date.now();
-  const inDays=(d)=>workouts.filter(w=>daysAgo(w.date)<d);
-  const wk=inDays(7), prevWk=workouts.filter(w=>{const a=daysAgo(w.date); return a>=7&&a<14;});
+  const wk=workouts.filter(w=>daysAgo(w.date)<7);
+  const prevWk=workouts.filter(w=>{const a=daysAgo(w.date); return a>=7&&a<14;});
   const tonWk=Math.round(wk.reduce((a,w)=>a+tonnage(w),0));
   const tonPrev=Math.round(prevWk.reduce((a,w)=>a+tonnage(w),0));
   const diff = tonPrev? Math.round((tonWk-tonPrev)/tonPrev*100) : 0;
   const allTon = Math.round(workouts.reduce((a,w)=>a+tonnage(w),0));
+  const prs = computePRs();
 
-  root.innerHTML = `
+  html += `
     <div class="grid3">
       <div class="stat"><div class="v">${wk.length}</div><div class="l">трен. за неделю</div></div>
       <div class="stat"><div class="v">${tonWk}</div><div class="l">${U()} за неделю</div></div>
@@ -684,17 +743,57 @@ function renderReports(){
       <canvas id="cProg" height="170" style="margin-top:10px"></canvas>
       <div class="muted tiny" style="margin-top:6px">Линия — максимальный рабочий вес за тренировку.</div>
     </div>
+    <div class="card">
+      <h2>Рабочие веса — рекорды</h2>
+      <div class="muted tiny" style="margin-bottom:6px">Лучший подход по каждому упражнению.</div>
+      ${prs.map(p=>`<div class="row between" style="padding:7px 0;border-bottom:1px solid var(--line)">
+        <span class="small">${escapeHtml(p.name)}</span>
+        <span class="small" style="white-space:nowrap"><b>${p.w} ${U()}</b> × ${p.reps} <span class="muted tiny">${fmtShort(p.date)}</span></span>
+      </div>`).join('')}
+    </div>
     <div class="grid2">
       <div class="stat"><div class="v">${workouts.length}</div><div class="l">всего тренировок</div></div>
       <div class="stat"><div class="v">${allTon}</div><div class="l">${U()} суммарно</div></div>
     </div>`;
+  root.innerHTML = html;
 
-  // селектор упражнений
-  const exNames = knownExercises();
   const sel = $('#exSelect');
-  sel.innerHTML = exNames.map(n=>`<option>${escapeHtml(n)}</option>`).join('');
+  sel.innerHTML = knownExercises().map(n=>`<option>${escapeHtml(n)}</option>`).join('');
+  drawBodyweight();
   drawWeeks();
   drawProgress();
+}
+
+function addBodyweight(){
+  const raw = $('#bwInput').value.replace(',','.');
+  const v = parseFloat(raw);
+  if(!v || v<=0){ toast('Введи вес'); return; }
+  const today = todayISO();
+  const idx = bodyweights.findIndex(b=>b.date===today);
+  if(idx>=0) bodyweights[idx].w = v; else bodyweights.push({date:today, w:v});
+  bodyweights.sort((a,b)=>a.date.localeCompare(b.date));
+  saveBW(bodyweights);
+  toast('Вес записан');
+  renderReports();
+}
+
+function drawBodyweight(){
+  const cv=$('#cBW'); if(!cv) return;
+  const {ctx,w,h}=setupCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  const pts=[...bodyweights].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>({v:x.w}));
+  if(pts.length<2){ ctx.fillStyle='#8b97a8'; ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('Добавь ещё замер для графика', w/2, h/2); return; }
+  const pad={l:34,r:10,t:14,b:16};
+  const max=Math.max(...pts.map(p=>p.v)), min=Math.min(...pts.map(p=>p.v)), range=Math.max(0.5,max-min);
+  const px=i=>pad.l+(w-pad.l-pad.r)*i/(pts.length-1);
+  const py=v=>pad.t+(h-pad.t-pad.b)*(1-(v-min)/range);
+  ctx.strokeStyle='#2a3344'; ctx.lineWidth=1;
+  [0,0.5,1].forEach(f=>{ const y=pad.t+(h-pad.t-pad.b)*f; ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle='#8b97a8'; ctx.font='9px sans-serif'; ctx.textAlign='right'; ctx.fillText((max-(max-min)*f).toFixed(1), pad.l-4, y+3); });
+  ctx.strokeStyle='#34d399'; ctx.lineWidth=2.5; ctx.beginPath();
+  pts.forEach((p,i)=>{ const x=px(i),y=py(p.v); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke();
+  ctx.fillStyle='#34d399';
+  pts.forEach((p,i)=>{ const x=px(i),y=py(p.v); ctx.beginPath(); ctx.arc(x,y,3,0,7); ctx.fill(); });
 }
 
 function weeklyData(){
@@ -815,7 +914,7 @@ function renderMore(){
 function changeRest(d){ settings.restDefault=Math.max(15, settings.restDefault+d); saveSettings(settings); $('#restDef').value=settings.restDefault; }
 function changeUnit(u){ settings.unit=u; saveSettings(settings); toast('Единицы: '+u); }
 function exportData(){
-  const blob=new Blob([JSON.stringify({workouts,settings,exported:new Date().toISOString()},null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({workouts,settings,bodyweights,exported:new Date().toISOString()},null,2)],{type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download=`тренировки-${todayISO()}.json`; a.click(); URL.revokeObjectURL(a.href);
 }
@@ -827,14 +926,15 @@ function importData(input){
     if(!Array.isArray(d.workouts)) throw 0;
     if(confirm(`Импортировать ${d.workouts.length} тренировок? Текущие данные будут заменены.`)){
       workouts=d.workouts; if(d.settings) settings=d.settings;
-      save(workouts); saveSettings(settings); toast('Импортировано'); renderMore();
+      if(Array.isArray(d.bodyweights)) bodyweights=d.bodyweights;
+      save(workouts); saveSettings(settings); saveBW(bodyweights); toast('Импортировано'); renderMore();
     }
   }catch(e){ toast('Не удалось прочитать файл'); } };
   r.readAsText(file);
 }
 function clearData(){
   if(confirm('Удалить ВСЮ историю тренировок? Это необратимо.')){
-    workouts=[]; save(workouts); current=null; toast('Данные удалены'); switchView('workout');
+    workouts=[]; bodyweights=[]; save(workouts); saveBW(bodyweights); current=null; toast('Данные удалены'); switchView('workout');
   }
 }
 
@@ -845,7 +945,7 @@ document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{ i
 setInterval(()=>{ if(current && $('#liveDur')) $('#liveDur').textContent=liveDuration(); }, 30000);
 
 /* пересчёт графиков при повороте/ресайзе */
-window.addEventListener('resize',()=>{ if($('#view-reports').classList.contains('active')){ drawWeeks(); drawProgress(); } });
+window.addEventListener('resize',()=>{ if($('#view-reports').classList.contains('active')){ drawBodyweight(); drawWeeks(); drawProgress(); } });
 
 /* регистрация service worker */
 if('serviceWorker' in navigator){
