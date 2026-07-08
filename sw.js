@@ -1,12 +1,13 @@
 // Service worker — кэш для офлайн-работы.
 // Версию кэша меняй при обновлении файлов, чтобы клиенты подтянули новое.
-const CACHE = 'gym-pwa-v9';
+const CACHE = 'gym-pwa-v10';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png'
 ];
 
